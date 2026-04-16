@@ -201,9 +201,10 @@ class ReservationApp:
             text="Time",
             font=("Arial", 9, "bold"),
             bg=COLORS["bg"],
-            width=6,
-            anchor="w",
-        ).pack(side=tk.LEFT, padx=(5, 0))
+            width=8,
+            anchor="center",
+            padx=5,
+        ).pack(side=tk.LEFT)
 
         # Day headers
         day_names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -232,6 +233,14 @@ class ReservationApp:
         # Create time grid
         hours = list(range(9, 22))  # 9 AM to 10 PM
 
+        # Get all reservations for the week once
+        all_reservations = {}
+        for date_str in week_dates:
+            if self.current_terrain == "All Terrains":
+                all_reservations[date_str] = list(db.get_reservations(date_str))
+            else:
+                all_reservations[date_str] = list(db.get_reservations_by_terrain(date_str, self.current_terrain))
+
         for hour in hours:
             hour_str = f"{hour:02d}:00"
             row_frame = tk.Frame(self.calendar_frame, bg="white", height=60)
@@ -243,10 +252,11 @@ class ReservationApp:
                 text=hour_str,
                 font=("Arial", 8),
                 bg=COLORS["bg"],
-                width=6,
-                anchor="w",
+                width=8,
+                anchor="center",
+                padx=5,
             )
-            time_label.pack(side=tk.LEFT, padx=3, fill=tk.Y, expand=True)
+            time_label.pack(side=tk.LEFT, fill=tk.Y)
 
             # Get all reservations for this week
             all_reservations = {}
@@ -270,15 +280,12 @@ class ReservationApp:
                 # Get reservations for this day
                 reservations = all_reservations.get(date_str, [])
 
-                # Find reservations that overlap with this hour
+                # Find reservations that start at this hour
                 for res in reservations:
                     res_start = int(res["start_time"].split(":")[0])
-                    res_end = int(res["end_time"].split(":")[0])
-                    res_start_min = int(res["start_time"].split(":")[1])
-                    res_end_min = int(res["end_time"].split(":")[1])
 
-                    # Check if this reservation occupies any part of this hour
-                    if res_start <= hour < res_end or (res_start == hour):
+                    # Only show event if it starts in this hour
+                    if res_start == hour:
                         # Calculate height based on duration
                         duration_hours = (utils.time_to_minutes(res["end_time"]) - utils.time_to_minutes(res["start_time"])) / 60
                         
@@ -290,11 +297,13 @@ class ReservationApp:
                             relief=tk.RAISED,
                             bd=1,
                             cursor="hand2",
+                            height=int(60 * duration_hours),
                         )
                         event_frame.pack(fill=tk.BOTH, expand=True, padx=2, pady=2)
+                        event_frame.pack_propagate(False)
 
                         # Event content
-                        tk.Label(
+                        content_label = tk.Label(
                             event_frame,
                             text=res["client_name"],
                             font=("Arial", 7, "bold"),
@@ -302,23 +311,21 @@ class ReservationApp:
                             fg=COLORS["text"],
                             wraplength=80,
                             justify=tk.CENTER,
-                        ).pack(pady=1)
+                        )
+                        content_label.pack(pady=2, padx=2)
 
-                        tk.Label(
+                        time_label_event = tk.Label(
                             event_frame,
                             text=f"{res['start_time']}-{res['end_time']}",
                             font=("Arial", 6),
                             bg=bg_color,
                             fg=COLORS["text"],
-                        ).pack(pady=0)
+                        )
+                        time_label_event.pack(pady=0, padx=2)
 
                         # Bind click event
-                        event_frame.bind(
-                            "<Button-1>",
-                            lambda e, rid=res["id"]: self.open_edit_dialog(rid),
-                        )
-                        for child in event_frame.winfo_children():
-                            child.bind(
+                        for widget in [event_frame, content_label, time_label_event]:
+                            widget.bind(
                                 "<Button-1>",
                                 lambda e, rid=res["id"]: self.open_edit_dialog(rid),
                             )
@@ -374,12 +381,13 @@ class ReservationApp:
             anchor="w", padx=20, pady=(10, 5)
         )
         fields["date"] = tk.Entry(dialog, font=("Arial", 10), width=30)
-        fields["date"].insert(0, self.current_date)
+        fields["date"].insert(0, utils.get_today())
         fields["date"].pack(padx=20, pady=(0, 10))
 
         # Start time
-        tk.Label(dialog, text="Start Time (HH:MM) *", font=("Arial", 10, "bold"), bg=COLORS["bg"
-        ]).pack(anchor="w", padx=20, pady=(10, 5))
+        tk.Label(dialog, text="Start Time (HH:MM) *", font=("Arial", 10, "bold"), bg=COLORS["bg"]).pack(
+            anchor="w", padx=20, pady=(10, 5)
+        )
         fields["start_time"] = tk.Entry(dialog, font=("Arial", 10), width=30)
         fields["start_time"].pack(padx=20, pady=(0, 10))
 
